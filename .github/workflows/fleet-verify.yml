@@ -1,0 +1,64 @@
+# Draft only: review findings and qualify the disposable runner before enrolment.
+
+name: Fleet verification
+on:
+  push:
+    branches:
+      - ci/fleet-trial-20261029
+permissions:
+  contents: read
+concurrency:
+  group: fleet-verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  verify:
+    runs-on:
+      - self-hosted
+      - fleet-cisbox3
+      - fleet-verify
+      - fleet-run-${{ github.run_id }}-${{ github.run_attempt }}
+    container:
+      image: localhost/fleet-job:v1
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Preparation 1
+        run: python3 -m venv .venv
+        shell: sh
+        working-directory: .
+      - name: Preparation 2
+        run: .venv/bin/python -m pip install -r requirements.txt
+        shell: sh
+        working-directory: .
+      - name: Use the isolated Python environment
+        run: echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+        shell: bash
+      - name: Preparation 3
+        run: npm ci
+        shell: sh
+        working-directory: .
+      - name: Preparation 4
+        run: npx playwright install --with-deps chromium
+        shell: sh
+        working-directory: .
+      - name: Verification 1
+        run: python3 tools/correct-evidence.py --check
+        shell: sh
+        working-directory: .
+      - name: Verification 2
+        run: npm run build
+        shell: sh
+        working-directory: .
+      - name: Verification 3
+        run: npm test
+        shell: sh
+        working-directory: .
